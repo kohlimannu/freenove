@@ -111,6 +111,38 @@ class Car:
             self.motor.setMotorModel(1500, -1500)   # Turn right
             time.sleep(1.4)
 
+    def mode_classification(self, label_index, movement_duration=1.0):
+        """
+        Move the robot based on image classification results.
+        
+        Label mapping:
+        - 0 (Paper): Move forward
+        - 1 (Plastic): Turn right at 45 degrees
+        - 2 (Organic): Turn left at 45 degrees
+        
+        Args:
+            label_index (int): The predicted label index from the classifier
+            movement_duration (float): Duration to perform the movement in seconds
+        """
+        if label_index == 0:  # Paper - Move forward
+            print("Classification: Paper (0) - Moving forward")
+            self.motor.setMotorModel(2000, 2000)  # Move forward
+        elif label_index == 1:  # Plastic - Turn right at 45 degrees
+            print("Classification: Plastic (1) - Turning right at 45 degrees")
+            self.motor.setMotorModel(2500, -1500)  # Right turn (45 degrees approximate)
+        elif label_index == 2:  # Organic - Turn left at 45 degrees
+            print("Classification: Organic (2) - Turning left at 45 degrees")
+            self.motor.setMotorModel(-1500, 2500)  # Left turn (45 degrees approximate)
+        else:
+            print(f"Unknown label index: {label_index}")
+            self.motor.setMotorModel(0, 0)  # Stop if unknown
+            return
+        
+        # Continue movement for the specified duration
+        time.sleep(movement_duration)
+        # Stop after movement
+        self.motor.setMotorModel(0, 0)
+
     def mode_clamp_up(self):
         # Perform clamp up operation if clamp mode is 1
         if self.clamp_mode == 1:

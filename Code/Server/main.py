@@ -14,6 +14,7 @@ from command import Command                             # Import the Command cla
 from led import Led                                    # Import the Led class from the led module
 from camera import Camera                              # Import the Camera class from the camera module
 from car import Car                                    # Import the Car class from the car module
+from image_classifier import ImageClassifier           # Import the ImageClassifier class for image classification
 
 class mywindow(QMainWindow, Ui_server_ui):
     def __init__(self):
@@ -42,6 +43,16 @@ class mywindow(QMainWindow, Ui_server_ui):
         self.cmd_parser = MessageParser()              # Initialize the command parser
         self.queue_led = multiprocessing.Queue()       # Create a queue for LED commands
         self.led_parser = MessageParser()              # Initialize the LED parser
+
+        # Initialize the image classifier
+        try:
+            model_path = "../Application/model/model_unquant.tflite"  # Path to the TensorFlow Lite model
+            labels_path = "../Application/model/labels.txt"            # Path to the labels file
+            self.classifier = ImageClassifier(model_path, labels_path) # Initialize the classifier
+            print("Image classifier initialized successfully")         # Print success message
+        except Exception as e:
+            print(f"Warning: Could not initialize classifier: {e}")    # Print warning message
+            self.classifier = None                                     # Set classifier to None if initialization fails
 
         self.cmd_thread = None                         # Initialize the command thread
         self.video_thread = None                       # Initialize the video thread
@@ -145,6 +156,8 @@ class mywindow(QMainWindow, Ui_server_ui):
                         elif self.cmd_parser.intParameter[0] == 2:
                             self.car_mode = 3                       # Set the car mode to 3
                             self.car.infrared_run_stop = False      # Set the infrared run stop state to False
+                        elif self.cmd_parser.intParameter[0] == 7:
+                            self.car_mode = 7                       # Set the car mode to 7 (Image Classification mode)
                         self.car_last_mode = self.car_mode          # Update the last car mode
                     elif self.cmd_parser.commandString == self.command.CMD_ACTION:
                         if self.car.infrared_run_stop == False:
@@ -221,6 +234,33 @@ class mywindow(QMainWindow, Ui_server_ui):
                         self.tcp_server.sendDataToCmdClinet("CMD_ACTION#20\r\n")  # Send the action command to the client
                         print("clamp down stop")                                  # Print a message
                         break
+            elif self.car_mode == 7:  # Image classification mode
+                if self.classifier is None:
+                    print("Error: Image classifier not initialized")
+                    self.car_mode = self.car_last_mode
+                else:
+                    try:
+                        # Capture an image
+                        image_file = "temp_classify.jpg"
+                        print("Capturing image for classification...")
+                        self.camera.save_image(image_file)
+                        
+                        # Classify the image
+                        print("Classifying image...")
+                        label_id, label_name, confidence = self.classifier.classify(image_file)
+                        print(f"Prediction: {label_name} (confidence: {confidence:.4f})")
+                        
+                        # Move the robot based on classification
+                        self.car.mode_classification(label_id, movement_duration=2.0)
+                        
+                        # Send result to client
+                        self.tcp_server.sendDataToCmdClinet(f"CMD_ACTION#Classification:{label_name}\r\n")
+                        
+                        # Return to the last mode
+                        self.car_mode = self.car_last_mode
+                    except Exception as e:
+                        print(f"Error during classification: {e}")
+                        self.car_mode = self.car_last_mode
 
     def set_threading_video_send(self, state, close_time=0.3):  # Method to start or stop the video sending thread
         if self.video_thread is None:                                                   # Check if the video thread is not initialized
